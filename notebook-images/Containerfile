@@ -45,6 +45,8 @@ ENV DASK_ROOT_CONFIG=${CONDA_USRDIR}/etc
 # Copy in a file that contains all apt packages to install in the image
 COPY apt.txt apt.txt
 
+RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} + || true
+
 # Install apt packages
 RUN echo "Installing Apt-get packages..." \
     && apt-get update --fix-missing > /dev/null \
@@ -153,7 +155,7 @@ RUN chown root:root /srv/*
 RUN rm -rf /tmp/requirements.txt
 
 # Set the default user to jovyan and make home /hom/jovyan
-USER ${NB_USER}
+USER ${NB_UID}
 WORKDIR ${HOME}
 
 # Copy over the start script with the correct permissions assigned
@@ -207,10 +209,10 @@ RUN rm -rf /tmp/cirrus-base.yml && \
     rm -rf /tmp/r-4.4.yml && \
     rm -rf /tmp/requirements.txt
 
-USER ${NB_USER}
+USER ${NB_UID}
 WORKDIR ${HOME}
 
-ENTRYPOINT ["/srv/start"]
+ENTRYPOINT ["tini", "--", "/srv/start"]
 
 #cuda notebook that puts cuda on top of the cirrus-base cpu
 #further used as the base for the torch and tf nb
@@ -259,9 +261,9 @@ RUN mamba env create --prefix ${CONDA_USRDIR}/${CONDA_ENV} -f cirrus-gpu-base.ym
 #    && fix-permissions "${CONDA_USRDIR}" \
 #    && fix-permissions "/home/${NB_USER}"
 
-USER ${NB_USER}
+USER ${NB_UID}
 WORKDIR ${HOME}
-ENTRYPOINT ["/srv/start"]
+ENTRYPOINT ["tini", "--", "/srv/start"]
 
 
 #TF notebook
@@ -278,9 +280,9 @@ ENV CONDA_ENV=cirrus-gpu
 
 RUN mamba install -n ${CONDA_ENV} -f /tmp/cirrus-tensorflow-base.yml && \
     mamba clean -afy
-USER ${NB_USER}
+USER ${NB_UID}
 WORKDIR ${HOME}
-ENTRYPOINT ["/srv/start"]
+ENTRYPOINT ["tini", "--", "/srv/start"]
 
 
 #Torch notebook
@@ -299,6 +301,6 @@ COPY conda/cirrus-pytorch-base.yml /tmp/
 
 RUN mamba install -n ${CONDA_ENV} -f /tmp/cirrus-pytorch-base.yml && \
     mamba clean -afy
-USER ${NB_USER}
+USER ${NB_UID}
 WORKDIR ${HOME}
-ENTRYPOINT ["/srv/start"]
+ENTRYPOINT ["tini", "--", "/srv/start"]

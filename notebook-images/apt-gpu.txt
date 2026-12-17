@@ -18,7 +18,6 @@ make
 openssh-client
 pandoc
 run-one
-sudo
 tini
 vim
 dbus-x11
