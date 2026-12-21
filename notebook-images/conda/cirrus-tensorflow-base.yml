@@ -13,5 +13,8 @@ dependencies:
   - cupy
   - rapids
   - pip:
+    # Keep numpy matching the conda pin (1.26.4); without this pip upgrades it to 2.x,
+    # breaking numba, scipy and geocat-comp in the cirrus-gpu env.
+    - numpy==1.26.4
     - tensorflow[and-cuda]>=2.12
     - tensorflow-datasets

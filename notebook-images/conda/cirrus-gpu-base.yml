@@ -66,6 +66,7 @@ dependencies:
   - jupyter_bokeh=4.0.5
   - jupyter-book=1.0.3
   - jupyter-panel-proxy=0.1.0
+  - jupyterlab=4.6.4
   - libblas=3.9.0
   - lz4-c=1.10.0
   - matplotlib=3.10.1
