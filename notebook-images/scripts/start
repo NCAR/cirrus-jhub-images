@@ -1,4 +1,54 @@
 #!/bin/bash
 set -e
+
+# The container runs as a non-root UID (runAsNonRoot), so we can't useradd.
+# Instead, use nss_wrapper to give the running UID the hub user's name, so
+# whoami, id, the shell prompt and getpass show the user instead of jovyan.
+# Name: NB_USER if the hub sets it, otherwise JUPYTERHUB_USER minus any @domain.
+want_user="${NB_USER:-jovyan}"
+if [ "${want_user}" = "jovyan" ] && [ -n "${JUPYTERHUB_USER}" ]; then
+    want_user="${JUPYTERHUB_USER%%@*}"
+fi
+# Keep only characters valid in a username; fall back to jovyan if nothing is left.
+want_user="$(printf '%s' "${want_user}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^-*//')"
+want_user="${want_user:-jovyan}"
+
+# Use /home/<user> as HOME when the hub has mounted it there and it's writable.
+# Only switch to an existing directory: creating one would put the user's
+# files on the container's temporary disk instead of their persistent volume.
+if [ "${want_user}" != "jovyan" ] && [ -d "/home/${want_user}" ] && [ -w "/home/${want_user}" ]; then
+    if [ "${PWD}" = "${HOME}" ]; then
+        cd "/home/${want_user}"
+    fi
+    export HOME="/home/${want_user}"
+fi
+
+uid="$(id -u)"
+gid="$(id -g)"
+current_user="$(id -un 2>/dev/null || true)"
+nss_lib="$(ls /usr/lib/*/libnss_wrapper.so 2>/dev/null | head -n1)"
+
+if [ "${current_user}" != "${want_user}" ] && [ -n "${nss_lib}" ]; then
+    nss_dir="$(mktemp -d /tmp/nss.XXXXXX)"
+    # Copy passwd without any existing entry for this UID or name, then add ours.
+    awk -F: -v uid="${uid}" -v name="${want_user}" '$3 != uid && $1 != name' /etc/passwd > "${nss_dir}/passwd"
+    echo "${want_user}:x:${uid}:${gid}::${HOME}:/bin/bash" >> "${nss_dir}/passwd"
+    # Name the primary group NB_GROUP if the hub sets it; otherwise only name it
+    # (after the user) when the GID has no group entry at all.
+    if [ -n "${NB_GROUP}" ]; then
+        awk -F: -v gid="${gid}" -v name="${NB_GROUP}" '$3 != gid && $1 != name' /etc/group > "${nss_dir}/group"
+        echo "${NB_GROUP}:x:${gid}:" >> "${nss_dir}/group"
+    else
+        cp /etc/group "${nss_dir}/group"
+        if ! getent group "${gid}" > /dev/null; then
+            echo "${want_user}:x:${gid}:" >> "${nss_dir}/group"
+        fi
+    fi
+    export NSS_WRAPPER_PASSWD="${nss_dir}/passwd"
+    export NSS_WRAPPER_GROUP="${nss_dir}/group"
+    export LD_PRELOAD="${nss_lib}${LD_PRELOAD:+:${LD_PRELOAD}}"
+fi
+export USER="${want_user}" LOGNAME="${want_user}"
+
 [ -f /etc/profile.d/init_conda.sh ] && source /etc/profile.d/init_conda.sh
 exec "$@"

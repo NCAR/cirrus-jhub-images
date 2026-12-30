@@ -10,6 +10,7 @@ gcc
 gfortran
 git
 graphviz
+libnss-wrapper
 libperl-dev
 libsnappy-dev
 libstdc++-12-dev
